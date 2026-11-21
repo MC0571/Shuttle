@@ -47,7 +47,7 @@ plugin_manager install_bundle target=<本仓库绝对路径>
 
 | 字段 | 含义 |
 |---|---|
-| `saveDir` | 接收目录；默认 `<系统下载目录>/FileShuttle`，文件默认保存在其下的 `默认/` 子目录。界面上也可以随时修改，修改结果持久化到 `$DSH_HOME/shuttle/settings.json`。 |
+| `saveDir` | 接收目录；默认 `<系统下载目录>/FileShuttle`，文件直接保存在该目录（手机端仍可选其下的子目录）。界面上也可以随时修改，修改结果持久化到 `$DSH_HOME/shuttle/settings.json`。 |
 
 运行期设置（保存目录、网络接口）由界面写入同一设置文件；二维码 token 每次 DSH 启动或手动重置时轮换。
 

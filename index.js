@@ -46,7 +46,6 @@ import {
 } from './lib/files.js'
 import {
   createToken,
-  DEFAULT_FOLDER,
   defaultSaveDir,
   displayPath,
   expandHome,
@@ -126,11 +125,11 @@ export async function apply(ctx, config = {}) {
   const configured = typeof config?.saveDir === 'string' ? config.saveDir.trim() : ''
   let saveDir = path.resolve(expandHome(resolveInitialSaveDir(configured, saved.saveDir)))
   try {
-    await mkdir(path.join(saveDir, DEFAULT_FOLDER), { recursive: true })
+    await mkdir(saveDir, { recursive: true })
   } catch (error) {
     ctx.logger?.warn?.('shuttle: 无法使用保存目录 %s（%s），回退到默认目录', saveDir, error?.message ?? error)
     saveDir = path.resolve(defaultSaveDir())
-    await mkdir(path.join(saveDir, DEFAULT_FOLDER), { recursive: true }).catch(() => {})
+    await mkdir(saveDir, { recursive: true }).catch(() => {})
   }
 
   const state = {
@@ -189,7 +188,6 @@ export async function apply(ctx, config = {}) {
       lastUpload: state.lastUpload,
       lastVisit: state.lastVisit,
       received: state.received.slice(0, 500),
-      defaultFolder: DEFAULT_FOLDER,
       pageViews: state.pageViews,
       lastPageAt: state.lastPageAt,
       diagnostics: state.diagnostics.slice(-20),
@@ -244,7 +242,6 @@ export async function apply(ctx, config = {}) {
           hostName: os.hostname(),
           saveDirName: path.basename(state.saveDir) || state.saveDir,
           saveDir: state.saveDir,
-          defaultDirName: DEFAULT_FOLDER,
           wechat: state.lastVisit.wechat,
         }),
       )
@@ -263,7 +260,6 @@ export async function apply(ctx, config = {}) {
       if (req.method !== 'GET') return sendText(res, 405, 'Method not allowed')
       const dirs = (await listDirectories(state.saveDir, 2))
         .filter((entry) => entry.path !== '')
-        .sort((left, right) => (left.path === DEFAULT_FOLDER ? -1 : right.path === DEFAULT_FOLDER ? 1 : 0))
       return sendJson(res, 200, { ok: true, dirs })
     }
     if (action === 'health') {
@@ -291,7 +287,7 @@ export async function apply(ctx, config = {}) {
       if (req.method !== 'POST') return sendText(res, 405, 'Method not allowed')
       try {
         const requestedDir = (url.searchParams.get('dir') ?? '').replace(/^\/+|\/+$/g, '')
-        const targetDir = requestedDir || DEFAULT_FOLDER
+        const targetDir = requestedDir
         const rawName = url.searchParams.get('name') ?? 'file'
         recordDiagnostic('upload-start', { name: rawName, dir: targetDir, bytes: Number(req.headers['content-length'] ?? 0) || 0 }, req)
         const result = await saveUpload(state.saveDir, targetDir, rawName, req)
@@ -485,14 +481,12 @@ export async function apply(ctx, config = {}) {
         if (typeof body.saveDir === 'string') {
           const candidate = path.resolve(expandHome(body.saveDir))
           if (!candidate) return badRequest(res, '保存目录不能为空')
+          await mkdir(candidate, { recursive: true })
           if (candidate !== state.saveDir) {
-            await mkdir(path.join(candidate, DEFAULT_FOLDER), { recursive: true })
             state.saveDir = candidate
             state.received = []
             state.lastUpload = null
             persistReceipts(candidate, [])
-          } else {
-            await mkdir(path.join(candidate, DEFAULT_FOLDER), { recursive: true })
           }
           persistSettings({ saveDir: candidate })
         }

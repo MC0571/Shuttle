@@ -69,6 +69,7 @@ try {
   check('token generated', typeof state.token === 'string' && state.token.length >= 20)
   check('URL uses LAN address', /^http:\/\/\d+\.\d+\.\d+\.\d+:\d+\/s\//.test(state.url || ''), state.url)
   check('save dir is config override', state.saveDir === tmp, state.saveDir)
+  check('startup creates no extra subdirectory', !(await readdir(tmp)).includes('默认'))
 
   const qrResponse = await fetch(`${adminBase}/shuttle/api/qr.svg`)
   const qrText = await qrResponse.text()
@@ -102,12 +103,12 @@ try {
   check('browser file entry declares document accept', pageText.includes('application/pdf') && pageText.includes('.docx'))
   check('phone page pinned to light theme', !wechatText.includes('prefers-color-scheme') && wechatText.includes('color-scheme: light'))
   check('save target starts hidden and uses a bottom sheet', wechatText.includes('id="target-card" hidden') && wechatText.includes('id="dir-sheet"') && !wechatText.includes('<select id="dir"'))
-  check('save target hides itself for a root-only listing', wechatText.includes('dirs.length <= 1'))
+  check('save target hides itself when no subdirectories exist', wechatText.includes('dirs.length === 0'))
   check('save target renders directory options dynamically', wechatText.includes('renderDirOptions') && wechatText.includes('dir-option'))
-  check('save target defaults to the 默认 folder', wechatText.includes('var DEFAULT_DIR_NAME =') && wechatText.includes('var selectedDir = DEFAULT_DIR_NAME'))
+  check('save target defaults to the save root', wechatText.includes('var ROOT_DIR_NAME =') && wechatText.includes("var selectedDir = ''"))
   check('save target expresses nesting with indentation', wechatText.includes('data-depth') && wechatText.includes('depth * 22'))
   check('save target nests first-level dirs and collapses deeper ones', wechatText.includes('dir-toggle') && wechatText.includes('childGroup.hidden = true') && wechatText.includes('dir-toggle-slot'))
-  check('save target has no root option', !wechatText.includes('value=""') && wechatText.includes('DEFAULT_DIR_NAME'))
+  check('save target offers the save root as an option', wechatText.includes('rootNode') && wechatText.includes('dir-root'))
   check(
     'normal page shows album and file entries',
     pageText.includes('accept="image/*,video/*"') && pageText.includes('id="files"') && pageText.includes('id="photos"') && !pageText.includes('id="camera"') && !pageText.includes('id="compat"'),
@@ -178,9 +179,9 @@ try {
   })
   const upload = await uploadResponse.json()
   check('upload accepted', uploadResponse.ok && upload.ok === true, JSON.stringify(upload))
-  const uploadedFile = path.join(tmp, '默认', 'hello world.txt')
-  check('file written to default dir', (await stat(uploadedFile)).size === 18)
-  check('upload response path', upload.path === '默认/hello world.txt', upload.path)
+  const uploadedFile = path.join(tmp, 'hello world.txt')
+  check('file written to save root', (await stat(uploadedFile)).size === 18)
+  check('upload response path', upload.path === 'hello world.txt', upload.path)
 
   const unicodeDir = '旅行/2026'
   const nestedResponse = await fetch(
@@ -202,22 +203,19 @@ try {
   const dirsResponse = await fetch(`${lanBase}/dirs`)
   const dirs = await dirsResponse.json()
   check('dirs endpoint lists folders', dirsResponse.ok && dirs.dirs.some((item) => item.path === '旅行'))
-  check('dirs endpoint includes 默认 and excludes root', dirsResponse.ok && dirs.dirs.some((item) => item.path === '默认') && !dirs.dirs.some((item) => item.path === ''))
+  check('dirs endpoint excludes the save root', dirsResponse.ok && !dirs.dirs.some((item) => item.path === ''))
   const stateWithReceipts = await (await fetch(`${adminBase}/shuttle/api/state`)).json()
-  check('received record tracks default dir', stateWithReceipts.received.some((item) => item.path === '默认/hello world.txt' && item.dir === '默认'))
+  check('received record tracks the save root', stateWithReceipts.received.some((item) => item.path === 'hello world.txt' && item.dir === ''))
   const foldersResponse = await fetch(`${adminBase}/shuttle/api/folders`)
   const folders = await foldersResponse.json()
-  check('folders endpoint reports 默认 activity', foldersResponse.ok && folders.folders.some((item) => item.name === '默认' && item.lastReceivedAt > 0))
+  check('folders endpoint reports nested folder activity', foldersResponse.ok && folders.folders.some((item) => item.name === '旅行' && item.lastReceivedAt > 0))
 
-  const listResponse = await fetch(`${adminBase}/shuttle/api/list?path=${encodeURIComponent('默认')}`)
-  const listing = await listResponse.json()
-  check('admin list shows files', listResponse.ok && listing.files.some((item) => item.name === 'hello world.txt'))
   const rootListingResponse = await fetch(`${adminBase}/shuttle/api/list?path=`)
   const rootListing = await rootListingResponse.json()
-  check('admin root contains folders but no default files', rootListingResponse.ok && rootListing.files.length === 0 && rootListing.dirs.some((item) => item.path === '默认'))
-  const searchResponse = await fetch(`${adminBase}/shuttle/api/search?path=${encodeURIComponent('默认')}&q=${encodeURIComponent('hello')}`)
+  check('admin root lists files and folders', rootListingResponse.ok && rootListing.files.some((item) => item.name === 'hello world.txt') && rootListing.dirs.some((item) => item.path === '旅行'))
+  const searchResponse = await fetch(`${adminBase}/shuttle/api/search?path=&q=${encodeURIComponent('hello')}`)
   const searchData = await searchResponse.json()
-  check('admin search finds files recursively', searchResponse.ok && searchData.ok === true && searchData.files.some((item) => item.path === '默认/hello world.txt'))
+  check('admin search finds files recursively', searchResponse.ok && searchData.ok === true && searchData.files.some((item) => item.path === 'hello world.txt'))
   await writeFile(path.join(tmp, 'thumb.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]))
   const rawResponse = await fetch(`${adminBase}/shuttle/api/raw?path=thumb.png`)
   check('admin raw returns image content type', rawResponse.ok && rawResponse.headers.get('content-type') === 'image/png')
@@ -245,19 +243,19 @@ try {
   const renameResponse = await fetch(`${adminBase}/shuttle/api/rename`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ path: '默认/hello world.txt', name: 'renamed.txt' }),
+    body: JSON.stringify({ path: 'hello world.txt', name: 'renamed.txt' }),
   })
   const renamed = await renameResponse.json()
-  check('rename works', renameResponse.ok && renamed.path === '默认/renamed.txt', JSON.stringify(renamed))
+  check('rename works', renameResponse.ok && renamed.path === 'renamed.txt', JSON.stringify(renamed))
 
   const deleteResponse = await fetch(`${adminBase}/shuttle/api/delete`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ paths: ['默认/renamed.txt'] }),
+    body: JSON.stringify({ paths: ['renamed.txt'] }),
   })
   const deleted = await deleteResponse.json()
   check('delete works', deleteResponse.ok && deleted.deleted === 1)
-  check('deleted file gone', !(await readdir(path.join(tmp, '默认'))).includes('renamed.txt'))
+  check('deleted file gone', !(await readdir(tmp)).includes('renamed.txt'))
 
   const nonEmptyDelete = await fetch(`${adminBase}/shuttle/api/delete`, {
     method: 'POST',

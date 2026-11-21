@@ -1539,7 +1539,7 @@ window.__ModuleLoader__.load({
             kind: 'file',
             mtime: record.at,
             receivedAt: record.at,
-            sourceDir: record.dir || (state.defaultFolder || '默认'),
+            sourceDir: record.dir || '',
           }))
         : []
       const dirs = isHome ? [] : (listing && Array.isArray(listing.dirs) ? listing.dirs : [])
@@ -1577,7 +1577,7 @@ window.__ModuleLoader__.load({
       }, [searchOpen, isHome, searchScope, currentPath, search])
 
       const folderFilterOptions = Array.from(new Set(receivedItems.map((item) => item.sourceDir).filter(Boolean))).sort((left, right) => left.localeCompare(right, 'zh-Hans-CN'))
-      const matchesFolderFilter = (item) => folderFilter === 'all' || !item.sourceDir || item.sourceDir === folderFilter || item.sourceDir.startsWith(folderFilter + '/')
+      const matchesFolderFilter = (item) => folderFilter === 'all' || (Boolean(item.sourceDir) && (item.sourceDir === folderFilter || item.sourceDir.startsWith(folderFilter + '/')))
       const typeFilterOptions = [
         ['all', 'files.typeAll'],
         ['image', 'files.typeImage'],
